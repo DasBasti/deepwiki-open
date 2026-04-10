@@ -415,9 +415,11 @@ async def read_wiki_cache(owner: str, repo: str, repo_type: str, language: str) 
     cache_path = get_wiki_cache_path(owner, repo, repo_type, language)
     if os.path.exists(cache_path):
         try:
-            with open(cache_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                return WikiCacheData(**data)
+            def _read():
+                with open(cache_path, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            data = await asyncio.to_thread(_read)
+            return WikiCacheData(**data)
         except Exception as e:
             logger.error(f"Error reading wiki cache from {cache_path}: {e}")
             return None
@@ -443,10 +445,14 @@ async def save_wiki_cache(data: WikiCacheRequest) -> bool:
         except Exception as ser_e:
             logger.warning(f"Could not serialize payload for size logging: {ser_e}")
 
-
+        payload_dict = payload.model_dump()
         logger.info(f"Writing cache file to: {cache_path}")
-        with open(cache_path, 'w', encoding='utf-8') as f:
-            json.dump(payload.model_dump(), f, indent=2)
+
+        def _write():
+            with open(cache_path, 'w', encoding='utf-8') as f:
+                json.dump(payload_dict, f, indent=2)
+
+        await asyncio.to_thread(_write)
         logger.info(f"Wiki cache successfully saved to {cache_path}")
         return True
     except IOError as e:
