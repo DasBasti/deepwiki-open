@@ -25,7 +25,7 @@ from api.openrouter_client import OpenRouterClient
 from api.azureai_client import AzureAIClient
 from api.dashscope_client import DashscopeClient
 from api.rag import RAG
-from api.concurrency import retriever_semaphore
+from api.concurrency import get_retriever_semaphore
 
 # Configure logging
 from api.logging_config import setup_logging
@@ -108,7 +108,7 @@ async def handle_websocket_chat(websocket: WebSocket):
                 included_files = [unquote(file_pattern) for file_pattern in request.included_files.split('\n') if file_pattern.strip()]
                 logger.info(f"Using custom included files: {included_files}")
 
-            async with retriever_semaphore:
+            async with get_retriever_semaphore():
                 await asyncio.to_thread(
                     request_rag.prepare_retriever,
                     request.repo_url, request.type, request.token,

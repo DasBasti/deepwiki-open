@@ -10,7 +10,18 @@ import os
 # RETRIEVER_CONCURRENCY environment variable.
 _RETRIEVER_CONCURRENCY = int(os.environ.get("RETRIEVER_CONCURRENCY", "2"))
 
-# Module-level semaphore shared across websocket_wiki and simple_chat.
-# Because both modules are loaded in the same process they share this
-# object and therefore the same concurrency budget.
-retriever_semaphore = asyncio.Semaphore(_RETRIEVER_CONCURRENCY)
+_retriever_semaphore: asyncio.Semaphore | None = None
+
+
+def get_retriever_semaphore() -> asyncio.Semaphore:
+    """Return the shared semaphore, creating it lazily on first call.
+
+    Lazy creation ensures the semaphore is always bound to the event
+    loop that is actually running the application, which avoids issues
+    in test environments that spin up a fresh event loop after modules
+    are imported.
+    """
+    global _retriever_semaphore
+    if _retriever_semaphore is None:
+        _retriever_semaphore = asyncio.Semaphore(_RETRIEVER_CONCURRENCY)
+    return _retriever_semaphore
