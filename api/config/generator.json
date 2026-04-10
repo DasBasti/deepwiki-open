@@ -188,6 +188,33 @@
           "top_p": 0.8
         }
       }
+    },
+    "anthropic": {
+      "client_class": "AnthropicClient",
+      "default_model": "claude-opus-4-5",
+      "supportsCustomModel": true,
+      "models": {
+        "claude-opus-4-5": {
+          "temperature": 1.0,
+          "max_tokens": 8192
+        },
+        "claude-sonnet-4-5": {
+          "temperature": 1.0,
+          "max_tokens": 8192
+        },
+        "claude-3-5-haiku-20241022": {
+          "temperature": 1.0,
+          "max_tokens": 8192
+        },
+        "claude-3-opus-20240229": {
+          "temperature": 1.0,
+          "max_tokens": 4096
+        },
+        "claude-3-5-sonnet-20241022": {
+          "temperature": 1.0,
+          "max_tokens": 8192
+        }
+      }
     }
   }
 }

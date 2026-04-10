@@ -16,6 +16,7 @@ from api.config import (
     OPENAI_API_KEY,
     AWS_ACCESS_KEY_ID,
     AWS_SECRET_ACCESS_KEY,
+    ANTHROPIC_API_KEY,
 )
 from api.data_pipeline import count_tokens, get_file_content
 from api.bedrock_client import BedrockClient
@@ -23,6 +24,7 @@ from api.openai_client import OpenAIClient
 from api.openrouter_client import OpenRouterClient
 from api.azureai_client import AzureAIClient
 from api.dashscope_client import DashscopeClient
+from api.anthropic_client import AnthropicClient
 from api.rag import RAG
 
 # Configure logging
@@ -560,6 +562,25 @@ This file contains...
                 model_kwargs=model_kwargs,
                 model_type=ModelType.LLM
             )
+        elif request.provider == "anthropic":
+            logger.info(f"Using Anthropic with model: {request.model}")
+
+            if not ANTHROPIC_API_KEY:
+                logger.warning("ANTHROPIC_API_KEY not configured, but continuing with request")
+
+            model = AnthropicClient()
+            model_kwargs = {
+                "model": request.model,
+                "stream": True,
+                "temperature": model_config["temperature"],
+                "max_tokens": model_config.get("max_tokens", 8192),
+            }
+
+            api_kwargs = model.convert_inputs_to_api_kwargs(
+                input=prompt,
+                model_kwargs=model_kwargs,
+                model_type=ModelType.LLM
+            )
         else:
             # Initialize Google Generative AI model
             model = genai.GenerativeModel(
@@ -703,6 +724,24 @@ This file contains...
                     )
                     await websocket.send_text(error_msg)
                     # Close the WebSocket connection after sending the error message
+                    await websocket.close()
+            elif request.provider == "anthropic":
+                try:
+                    logger.info("Making Anthropic API call")
+                    response = await model.acall(api_kwargs=api_kwargs, model_type=ModelType.LLM)
+                    # AnthropicClient.acall returns an async generator of text chunks
+                    async for text in response:
+                        if text:
+                            await websocket.send_text(text)
+                    await websocket.close()
+                except Exception as e_anthropic:
+                    logger.error(f"Error with Anthropic API: {str(e_anthropic)}")
+                    error_msg = (
+                        f"\nError with Anthropic API: {str(e_anthropic)}\n\n"
+                        "Please check that you have set the ANTHROPIC_API_KEY environment variable "
+                        "with a valid API key."
+                    )
+                    await websocket.send_text(error_msg)
                     await websocket.close()
             else:
                 # Google Generative AI (default provider)
@@ -873,6 +912,32 @@ This file contains...
                                 f"\nError with Dashscope API fallback: {str(e_fallback)}\n\n"
                                 "Please check that you have set the DASHSCOPE_API_KEY (and optionally "
                                 "DASHSCOPE_WORKSPACE_ID) environment variables with valid values."
+                            )
+                            await websocket.send_text(error_msg)
+                    elif request.provider == "anthropic":
+                        try:
+                            fallback_api_kwargs = model.convert_inputs_to_api_kwargs(
+                                input=simplified_prompt,
+                                model_kwargs=model_kwargs,
+                                model_type=ModelType.LLM,
+                            )
+
+                            logger.info("Making fallback Anthropic API call")
+                            fallback_response = await model.acall(
+                                api_kwargs=fallback_api_kwargs, model_type=ModelType.LLM
+                            )
+
+                            async for text in fallback_response:
+                                if text:
+                                    await websocket.send_text(text)
+                        except Exception as e_fallback:
+                            logger.error(
+                                f"Error with Anthropic API fallback: {str(e_fallback)}"
+                            )
+                            error_msg = (
+                                f"\nError with Anthropic API fallback: {str(e_fallback)}\n\n"
+                                "Please check that you have set the ANTHROPIC_API_KEY environment variable "
+                                "with a valid API key."
                             )
                             await websocket.send_text(error_msg)
                     else:

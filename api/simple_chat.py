@@ -11,13 +11,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from api.config import get_model_config, configs, OPENROUTER_API_KEY, OPENAI_API_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+from api.config import get_model_config, configs, OPENROUTER_API_KEY, OPENAI_API_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, ANTHROPIC_API_KEY
 from api.data_pipeline import count_tokens, get_file_content
 from api.openai_client import OpenAIClient
 from api.openrouter_client import OpenRouterClient
 from api.bedrock_client import BedrockClient
 from api.azureai_client import AzureAIClient
 from api.dashscope_client import DashscopeClient
+from api.anthropic_client import AnthropicClient
 from api.rag import RAG
 from api.prompts import (
     DEEP_RESEARCH_FIRST_ITERATION_PROMPT,
@@ -64,7 +65,7 @@ class ChatCompletionRequest(BaseModel):
     type: Optional[str] = Field("github", description="Type of repository (e.g., 'github', 'gitlab', 'bitbucket')")
 
     # model parameters
-    provider: str = Field("google", description="Model provider (google, openai, openrouter, ollama, bedrock, azure, dashscope)")
+    provider: str = Field("google", description="Model provider (google, openai, openrouter, ollama, bedrock, azure, dashscope, anthropic)")
     model: Optional[str] = Field(None, description="Model name for the specified provider")
 
     language: Optional[str] = Field("en", description="Language for content generation (e.g., 'en', 'ja', 'zh', 'es', 'kr', 'vi')")
@@ -449,6 +450,25 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                 model_kwargs=model_kwargs,
                 model_type=ModelType.LLM,
             )
+        elif request.provider == "anthropic":
+            logger.info(f"Using Anthropic with model: {request.model}")
+
+            if not ANTHROPIC_API_KEY:
+                logger.warning("ANTHROPIC_API_KEY not configured, but continuing with request")
+
+            model = AnthropicClient()
+            model_kwargs = {
+                "model": request.model,
+                "stream": True,
+                "temperature": model_config["temperature"],
+                "max_tokens": model_config.get("max_tokens", 8192),
+            }
+
+            api_kwargs = model.convert_inputs_to_api_kwargs(
+                input=prompt,
+                model_kwargs=model_kwargs,
+                model_type=ModelType.LLM,
+            )
         else:
             # Initialize Google Generative AI model (default provider)
             model = genai.GenerativeModel(
@@ -548,6 +568,21 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                             f"\nError with Dashscope API: {str(e_dashscope)}\n\n"
                             "Please check that you have set the DASHSCOPE_API_KEY (and optionally "
                             "DASHSCOPE_WORKSPACE_ID) environment variables with valid values."
+                        )
+                elif request.provider == "anthropic":
+                    try:
+                        logger.info("Making Anthropic API call")
+                        response = await model.acall(api_kwargs=api_kwargs, model_type=ModelType.LLM)
+                        # AnthropicClient.acall returns an async generator of text chunks
+                        async for text in response:
+                            if text:
+                                yield text
+                    except Exception as e_anthropic:
+                        logger.error(f"Error with Anthropic API: {str(e_anthropic)}")
+                        yield (
+                            f"\nError with Anthropic API: {str(e_anthropic)}\n\n"
+                            "Please check that you have set the ANTHROPIC_API_KEY environment variable "
+                            "with a valid API key."
                         )
                 else:
                     # Google Generative AI (default provider)
@@ -709,6 +744,31 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                                     f"\nError with Dashscope API fallback: {str(e_fallback)}\n\n"
                                     "Please check that you have set the DASHSCOPE_API_KEY (and optionally "
                                     "DASHSCOPE_WORKSPACE_ID) environment variables with valid values."
+                                )
+                        elif request.provider == "anthropic":
+                            try:
+                                fallback_api_kwargs = model.convert_inputs_to_api_kwargs(
+                                    input=simplified_prompt,
+                                    model_kwargs=model_kwargs,
+                                    model_type=ModelType.LLM,
+                                )
+
+                                logger.info("Making fallback Anthropic API call")
+                                fallback_response = await model.acall(
+                                    api_kwargs=fallback_api_kwargs, model_type=ModelType.LLM
+                                )
+
+                                async for text in fallback_response:
+                                    if text:
+                                        yield text
+                            except Exception as e_fallback:
+                                logger.error(
+                                    f"Error with Anthropic API fallback: {str(e_fallback)}"
+                                )
+                                yield (
+                                    f"\nError with Anthropic API fallback: {str(e_fallback)}\n\n"
+                                    "Please check that you have set the ANTHROPIC_API_KEY environment variable "
+                                    "with a valid API key."
                                 )
                         else:
                             # Google Generative AI fallback (default provider)
