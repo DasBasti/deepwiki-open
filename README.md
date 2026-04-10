@@ -59,6 +59,8 @@ echo "OLLAMA_HOST=your_ollama_host" >> .env
 echo "AZURE_OPENAI_API_KEY=your_azure_openai_api_key" >> .env
 echo "AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint" >> .env
 echo "AZURE_OPENAI_VERSION=your_azure_openai_version" >> .env
+# Optional: Add Anthropic API key if you want to use Anthropic Claude models
+echo "ANTHROPIC_API_KEY=your_anthropic_api_key" >> .env
 # Run with Docker Compose
 docker-compose up
 ```
@@ -87,6 +89,8 @@ OPENROUTER_API_KEY=your_openrouter_api_key
 AZURE_OPENAI_API_KEY=your_azure_openai_api_key
 AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint
 AZURE_OPENAI_VERSION=your_azure_openai_version
+# Optional: Add this if you want to use Anthropic Claude models
+ANTHROPIC_API_KEY=your_anthropic_api_key
 # Optional: Add Ollama host if not local. default: http://localhost:11434
 OLLAMA_HOST=your_ollama_host
 ```
@@ -205,6 +209,7 @@ DeepWiki now implements a flexible provider-based model selection system support
 - **OpenAI**: Default `gpt-5-nano`, also supports `gpt-5`, `4o`, etc.
 - **OpenRouter**: Access to multiple models via a unified API, including Claude, Llama, Mistral, etc.
 - **Azure OpenAI**: Default `gpt-4o`, also supports `o4-mini`, etc.
+- **Anthropic**: Default `claude-opus-4-5`, also supports `claude-sonnet-4-5`, `claude-3-5-sonnet-20241022`, etc.
 - **Ollama**: Support for locally running open-source models like `llama3`
 
 ### Environment Variables
@@ -219,6 +224,7 @@ OPENROUTER_API_KEY=your_openrouter_api_key # Required for OpenRouter models
 AZURE_OPENAI_API_KEY=your_azure_openai_api_key  #Required for Azure OpenAI models
 AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint  #Required for Azure OpenAI models
 AZURE_OPENAI_VERSION=your_azure_openai_version  #Required for Azure OpenAI models
+ANTHROPIC_API_KEY=your_anthropic_api_key  # Required for Anthropic Claude models
 
 # OpenAI API Base URL Configuration
 OPENAI_BASE_URL=https://custom-api-endpoint.com/v1  # Optional, for custom OpenAI API endpoints
