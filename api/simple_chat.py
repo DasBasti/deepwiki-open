@@ -20,6 +20,7 @@ from api.bedrock_client import BedrockClient
 from api.azureai_client import AzureAIClient
 from api.dashscope_client import DashscopeClient
 from api.rag import RAG
+from api.concurrency import retriever_semaphore
 from api.prompts import (
     DEEP_RESEARCH_FIRST_ITERATION_PROMPT,
     DEEP_RESEARCH_FINAL_ITERATION_PROMPT,
@@ -112,11 +113,12 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                 included_files = [unquote(file_pattern) for file_pattern in request.included_files.split('\n') if file_pattern.strip()]
                 logger.info(f"Using custom included files: {included_files}")
 
-            await asyncio.to_thread(
-                request_rag.prepare_retriever,
-                request.repo_url, request.type, request.token,
-                excluded_dirs, excluded_files, included_dirs, included_files,
-            )
+            async with retriever_semaphore:
+                await asyncio.to_thread(
+                    request_rag.prepare_retriever,
+                    request.repo_url, request.type, request.token,
+                    excluded_dirs, excluded_files, included_dirs, included_files,
+                )
             logger.info(f"Retriever prepared for {request.repo_url}")
         except ValueError as e:
             if "No valid documents with embeddings found" in str(e):
